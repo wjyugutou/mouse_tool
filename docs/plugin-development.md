@@ -78,7 +78,7 @@ pnpm test      # Rust 单元测试 + UI 测试（app.test.tsx）
 cargo test --manifest-path native/Cargo.toml
 ```
 
-动了首页电量卡片（`src/BatteryCard.tsx` / `status.ts`）时注意：状态文案的判断顺序直接决定用户看到什么。顺序写反过一次：先判 `percent == null` 再判 `charging`，导致 S9 Pro 充电时显示「等待电量数据」，用户以为读不到电量。改了顺序或文案，要在 `app.test.tsx` 补场景；新增「无电量但有语义」的状态（像 `unsupported`）也要补。
+动了首页电量卡片（`src/BatteryCard.tsx` / `src/utils/status.ts`）时注意：状态文案的判断顺序直接决定用户看到什么。顺序写反过一次：先判 `percent == null` 再判 `charging`，导致 S9 Pro 充电时显示「等待电量数据」，用户以为读不到电量。改了顺序或文案，要在 `app.test.tsx` 补场景；新增「无电量但有语义」的状态（像 `unsupported`）也要补。
 
 解析器要有 Rust 单元测试，不要只靠插上鼠标才知道包格式对不对。
 

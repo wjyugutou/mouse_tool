@@ -41,7 +41,7 @@
 | 「当前设备」小字、设备名、连接 / 充电 / 型号不确定徽标                     | ✅                 | ✅                                                                          | ✅   |                                 |
 | 右上「● 自动刷新 300s」徽标                                  | ✅                 | ✅                                                                          | ✅   | 跟随间隔；暂停时「自动刷新已暂停」               |
 | 电量圆环 BatteryGauge（底轨完整一圈、按百分比填充、中间百分比 + 档位文案、充电闪电） | SVG               | `src/BatteryGauge.tsx`，NSH `Canvas` 画弧                                     | ✅   | 等待数据为虚线环；光晕用径向渐变代替 blur；填充无过渡动画 |
-| 状态 / 提示文案、电量档位                                     | `BatteryCard.tsx` | `src/status.ts` 同规则                                                        | ✅   |                                 |
+| 状态 / 提示文案、电量档位                                     | `BatteryCard.tsx` | `src/utils/status.ts` 同规则                                                        | ✅   |                                 |
 | 立即刷新（实心蓝）/ 暂停·开始自动刷新（描边），带图标                       | ✅                 | ✅                                                                          | ✅   | 刷新图标无旋转动画                       |
 | 读取失败红色错误条                                          | ✅                 | ✅                                                                          | ✅   |                                 |
 | 统计三格：连接 / 充电 / 最后刷新                                | ✅                 | ✅                                                                          | ✅   |                                 |
@@ -87,7 +87,7 @@
 | 无边框标题栏，可拖拽 | `decorations: false` + TitleBar | `titleBar.style: hidden` + `windowDrag` | ✅ | |
 | 最小化 / 最大化 / 关闭按钮 | 自绘 | NSH 原生绘制 | ✅ | |
 | 标题栏 GitHub、设置入口（图标按钮，当前页高亮，悬停背景） | ✅ | ✅，多「首页」 | ✅ | 去掉了 yugutou_tool 标题 |
-| 图标（Iconify mdi） | @iconify/react | supernsh-icons：CLI 从 @iconify/json 生成 `src/icons.ts`，运行时摘录在 `src/vendor/supernsh-icons/`，以 NSH `Image` + SVG data URI 着色绘制 | ✅ | 第三方社区库，未发布到 npm；加图标需在 Node 24 下跑它的 CLI |
+| 图标（Iconify mdi） | @iconify/react | supernsh-icons：CLI 从 @iconify/json 生成 `src/utils/icons.ts`，运行时摘录在 `src/vendor/supernsh-icons/`，以 NSH `Image` + SVG data URI 着色绘制 | ✅ | 第三方社区库，未发布到 npm；加图标需在 Node 24 下跑它的 CLI |
 | 关窗进托盘 / 直接退出 | CloseRequested | `closePress` → hide / quit | ✅ | 已实测进托盘 |
 | 单实例 | 未启用 | `singleInstance`，二次启动唤起原窗口 | ✅ | 已实测 |
 | 默认 1200×850 | ✅ | ✅，最小 760×560 | ✅ | |

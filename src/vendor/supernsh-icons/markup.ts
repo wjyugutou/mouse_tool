@@ -1,5 +1,5 @@
 // 摘自 supernsh-icons（https://github.com/SuperNSH/icons，packages/nsh-icons/src，commit 3443659，MIT）。
-// 只保留 TSX 运行时需要的部分；图标数据由它的 CLI 从 Iconify 生成，见 ../../icons.ts。
+// 只保留 TSX 运行时需要的部分；图标数据由它的 CLI 从 Iconify 生成，见 ../../utils/icons.ts。
 
 /** One icon as `supernsh-icons add` writes it into an app. */
 export interface IconData {
