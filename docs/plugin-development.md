@@ -1,6 +1,6 @@
 # 设备插件开发
 
-给要加一只设备的人看。代理用的短清单在 `.cursor/skills/develop/SKILL.md`，规则以那边和本文一致为准。
+给要加一只设备的人看。代理用的短清单在 `.agents/skills/develop/SKILL.md`，规则以那边和本文一致为准。
 
 ## 插件是什么
 
