@@ -8,7 +8,7 @@ import {
   mdiKeyboard,
   mdiMouse,
   mdiRefresh,
-} from "./icons";
+} from "./utils/icons";
 import { CATEGORIES, CATEGORY_LABEL, pull, settings, type Category } from "./store";
 import { check, install, isBusy, message, phase, progress, update } from "./updater";
 import { type IconData, Icon } from "./vendor/supernsh-icons";

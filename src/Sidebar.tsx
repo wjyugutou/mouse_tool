@@ -1,9 +1,9 @@
 /** 外设控制坞侧栏：MorphBot 电子视窗、三段式分类开关、带实时微电量的设备列表、底部遥测状态栏。 */
 import { colorScheme, effect, Scroll, signal, Text, token, untracked, View } from "nsh";
 import type { Battery, Device } from "yugutou/native";
-import { mdiCheckCircle, mdiFlash, mdiHeadphones, mdiKeyboard, mdiMouse } from "./icons";
+import { mdiCheckCircle, mdiFlash, mdiHeadphones, mdiKeyboard, mdiMouse } from "./utils/icons";
 import { MorphBot } from "./morph-bot/MorphBot";
-import { levelFromInfo, levelPalette, percentNumber } from "./status";
+import { levelFromInfo, levelPalette, percentNumber } from "./utils/status";
 import {
   CATEGORIES,
   CATEGORY_LABEL,

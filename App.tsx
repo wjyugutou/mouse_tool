@@ -8,7 +8,7 @@ import { Mouse } from "yugutou/native";
 import { Home } from "./src/Home";
 import { clearWindowPointer, setWindowPointer } from "./src/morph-bot/pointer";
 import { SettingsPage } from "./src/SettingsPage";
-import { levelFromInfo, levelPalette } from "./src/status";
+import { levelFromInfo, levelPalette } from "./src/utils/status";
 import { deviceById, devices, page, pull, sampleFor, samples, settings } from "./src/store";
 import { TitleBar } from "./src/TitleBar";
 import { install as installUpdate, startAutoCheck, update } from "./src/updater";

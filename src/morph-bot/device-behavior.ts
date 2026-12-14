@@ -1,6 +1,6 @@
 /** MorphBot 行为策展：保留原版随机轮播形态/配色/表情，并联动当前设备的读取/电量/充电状态。 */
 import type { Battery } from "yugutou/native";
-import { levelFromInfo } from "../status";
+import { levelFromInfo } from "../utils/status";
 import { MORPH_BOT_SHAPES, type MorphShape, type MorphState } from "./catalog";
 
 /** 体色：避开可能看不清眼睛的实心深色。 */

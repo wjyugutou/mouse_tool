@@ -1,7 +1,7 @@
 /** 无边框窗口标题栏：精密分段导航胶囊 + GitHub 外链 + 拖拽区；系统控制按钮由 NSH 画在右侧。 */
 import { colorScheme, openUrl, Text, token, View } from "nsh";
 import { titleBar } from "nsh/desktop";
-import { mdiCogOutline, mdiGithub, mdiHomeOutline } from "./icons";
+import { mdiCogOutline, mdiGithub, mdiHomeOutline } from "./utils/icons";
 import { page } from "./store";
 import { update } from "./updater";
 import { type IconData, Icon } from "./vendor/supernsh-icons";

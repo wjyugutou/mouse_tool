@@ -1,7 +1,7 @@
 /** 精密电量仪表环：60 格外圈表盘刻度、内校准环、渐变能量弧、末端光珠与中央等宽数字读数。 */
 import { Canvas, colorScheme, Text, View, type CanvasRenderingContext2D, type CanvasSize } from "nsh";
-import { mdiFlash } from "./icons";
-import { type BatteryLevel, LEVEL_LABEL, LEVEL_STROKE, levelPalette } from "./status";
+import { mdiFlash } from "./utils/icons";
+import { type BatteryLevel, LEVEL_LABEL, LEVEL_STROKE, levelPalette } from "./utils/status";
 import { Icon } from "./vendor/supernsh-icons";
 
 const SIZE = 232;

@@ -10,7 +10,7 @@ import {
   mdiPause,
   mdiPlay,
   mdiRefresh,
-} from "./icons";
+} from "./utils/icons";
 import {
   chargingText,
   clockText,
@@ -23,7 +23,7 @@ import {
   percentText,
   statusText,
   truncate,
-} from "./status";
+} from "./utils/status";
 import { type IconData, Icon } from "./vendor/supernsh-icons";
 
 const CELL_INDEXES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
