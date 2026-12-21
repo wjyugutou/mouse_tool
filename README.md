@@ -1,5 +1,7 @@
 # Yugutou Tool
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 一款基于 **[Native Shell (NSH)](https://nsh.dev) + Rust** 构建的 Windows 桌面工具，专注于无线鼠标电量监控。
 
 通过 HID 协议直接读取设备电量，无需依赖厂商控制软件常驻运行。采用模块化设备插件架构，将鼠标协议适配与应用核心功能解耦，让新设备的接入更加清晰、简单。
