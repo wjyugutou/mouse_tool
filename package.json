@@ -1,5 +1,6 @@
 {
   "name": "yugutou_tool",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "description": "只放脚本，不装依赖；应用版本以 nsh.json 为准，nsh CLI 版本以 nshVersion 为准（scripts/nsh.mjs 自动装到 .tools/nsh）",
