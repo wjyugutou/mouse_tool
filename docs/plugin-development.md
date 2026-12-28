@@ -17,7 +17,7 @@
 | 元数据（唯一来源） | `native/manifests/<id>.json`                 |
 | Rust HID 实现 | `native/src/devices/<name>.rs`（文件名用下划线） |
 | Rust 契约    | `native/src/plugin_sdk.rs`                       |
-| Rust 注册表  | `native/src/devices/mod.rs` 的 `PLUGINS`         |
+| Rust 注册表  | `native/src/devices.rs` 的 `PLUGINS`             |
 | TSX 接口     | `native/src/lib.rs` 的 `Mouse`（`yugutou/native`） |
 | TSX 界面     | `App.tsx`、`src/`                        |
 
@@ -40,9 +40,9 @@ manifest 有四个字段：`id`、`name`、`description`、`category`。`categor
 
 1. 在 `native/manifests/` 加 `<id>.json`（`id` 用稳定的短横线，例如 `razer-viper-ultimate`；`category` 按设备类型填 `mouse` / `keyboard` / `headset`）。
 2. 在 `native/src/devices/` 加模块，文件名用下划线，`include_str!("../../manifests/<id>.json")`。普通鼠标参考 `vt9_air.rs`；已经确认必须用 Feature 报告、并且会在文件顶部写明 opt-in 的，参考 `razer_viper_ultimate.rs`。
-3. 在 `devices/mod.rs` 声明 `mod`，并在 `PLUGINS` 加一行。界面通过 `Mouse.devices()` 自动拿到新设备，不要为了注册去改 TSX 页面。
+3. 在 `native/src/devices.rs` 声明 `mod`，并在 `PLUGINS` 加一行。界面通过 `Mouse.devices()` 自动拿到新设备，不要为了注册去改 TSX 页面。
 4. 接口不用新加。`Mouse.read(deviceId, fresh)` 已经按 `device_id` 分发。
-5. 注意 `devices/mod.rs` 的单元测试断言了 `PLUGINS` 前几项的顺序和分类。**新增设备后这条测试会红，必须同步改**，否则 `cargo test` 过不了。
+5. 注意 `native/src/devices.rs` 的单元测试断言了 `PLUGINS` 前几项的顺序和分类。**新增设备后这条测试会红，必须同步改**，否则 `cargo test` 过不了。
 
 ### HID 通道的三种形态（选错会白干）
 

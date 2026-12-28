@@ -144,6 +144,20 @@ mod tests {
         }
     }
 
+    /// 读取 `src/devices/` 下的全部设备模块源码。
+    fn device_module_files(devices_dir: &Path) -> Vec<(PathBuf, String)> {
+        fs::read_dir(devices_dir)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                (path.extension().and_then(|s| s.to_str()) == Some("rs")).then(|| {
+                    let src = fs::read_to_string(&path).unwrap();
+                    (path, src)
+                })
+            })
+            .collect()
+    }
+
     /// 校验已注册插件的 ID 唯一性、默认设备顺序、分类分组单调性及基础元数据匹配。
     ///
     /// 防止重复 ID、分类穿插导致前端分组错乱，或新增设备破坏默认设备回退。
@@ -243,15 +257,7 @@ mod tests {
             "manifest 数量与 PLUGINS 数量不一致"
         );
 
-        for entry in fs::read_dir(&devices_dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().and_then(|s| s.to_str()) != Some("rs") {
-                continue;
-            }
-            if path.file_name().and_then(|s| s.to_str()) == Some("mod.rs") {
-                continue;
-            }
-            let src = fs::read_to_string(&path).unwrap();
+        for (path, src) in device_module_files(&devices_dir) {
             let matched = registered_ids.iter().any(|id| {
                 let needle = format!("manifests/{id}.json");
                 src.contains(&needle)
@@ -288,25 +294,16 @@ mod tests {
             );
         }
 
+        let modules = device_module_files(&devices_dir);
         for plugin in PLUGINS {
             let meta = plugin.meta();
             let needle = format!("manifests/{}.json", meta.id);
-            let mut module_file = None;
-            for entry in fs::read_dir(&devices_dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.extension().and_then(|s| s.to_str()) == Some("rs")
-                    && path.file_name().and_then(|s| s.to_str()) != Some("mod.rs")
-                {
-                    let src = fs::read_to_string(&path).unwrap();
-                    if src.contains(&needle) {
-                        module_file = Some((path, src));
-                        break;
-                    }
-                }
-            }
-            let (path, src) = module_file.unwrap_or_else(|| {
-                panic!("找不到插件 {} 对应的 devices 模块", meta.id)
-            });
+            let (path, src) = modules
+                .iter()
+                .find(|(_, src)| src.contains(&needle))
+                .unwrap_or_else(|| {
+                    panic!("找不到插件 {} 对应的 devices 模块", meta.id)
+                });
             let code = strip_comments_strings_and_tests(&src);
             let header: String = src
                 .lines()

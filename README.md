@@ -79,7 +79,7 @@ pnpm package    # nsh package --target windows --icon assets/icon.png
 每款设备一个 Rust 文件，实现插件契约并在注册表追加一行；界面从注册表读取设备列表，无需改主窗口、设置页和托盘。
 
 - 契约：`native/src/plugin_sdk.rs`（`DevicePlugin` / `BatteryInfo`）
-- 实现：`native/src/devices/<id>.rs`，在 `devices/mod.rs` 的 `PLUGINS` 注册
+- 实现：`native/src/devices/<id>.rs`，在 `native/src/devices.rs` 的 `PLUGINS` 注册
 - 元数据：`native/manifests/<id>.json`（`include_str!` 编进二进制）
 
 详细说明请参阅 [设备插件开发指南](docs/plugin-development.md)。
