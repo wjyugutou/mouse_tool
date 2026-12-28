@@ -64,6 +64,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
+    /// 将设备分类映射为排序权重，保证 PLUGINS 按「鼠标 → 键盘 → 耳机」顺序排列。
     fn category_rank(category: DeviceCategory) -> u8 {
         match category {
             DeviceCategory::Mouse => 0,
@@ -72,6 +73,7 @@ mod tests {
         }
     }
 
+    /// 剥离 `#[cfg(test)]`、注释和字符串字面量，避免静态扫描测试被文档或测试代码误报。
     fn strip_comments_strings_and_tests(src: &str) -> String {
         let prod = match src.find("\n#[cfg(test)]") {
             Some(pos) => &src[..pos],
@@ -130,6 +132,7 @@ mod tests {
         String::from_utf8_lossy(&out).into_owned()
     }
 
+    /// 递归收集目录下所有 `.rs` 源文件，供全局静态守卫测试扫描。
     fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
@@ -141,6 +144,9 @@ mod tests {
         }
     }
 
+    /// 校验已注册插件的 ID 唯一性、默认设备顺序、分类分组单调性及基础元数据匹配。
+    ///
+    /// 防止重复 ID、分类穿插导致前端分组错乱，或新增设备破坏默认设备回退。
     #[test]
     fn plugin_ids_are_unique_and_match_shared_manifest() {
         let metas = list_meta();
@@ -188,6 +194,9 @@ mod tests {
         assert!(find("missing-mouse").is_none());
     }
 
+    /// 校验 `native/manifests/*.json`、`PLUGINS` 注册表与 `devices/*.rs` 模块三者严格一一对应。
+    ///
+    /// 确保不会出现孤立的设备模块或未注册的 manifest，并强制 manifest 文件名与小写短横线 `id` 一致。
     #[test]
     fn manifests_and_device_modules_are_registered_one_to_one() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -255,6 +264,12 @@ mod tests {
         }
     }
 
+    /// 校验 HID 通信通道契约与全局禁用项，防止误发不安全指令导致鼠标卡死。
+    ///
+    /// - 全局生产代码禁止调用 `get_input_report`；
+    /// - `InterruptOnly` 插件禁止任何 Feature 或 Output `.write(` 调用；
+    /// - `OptInFeature` / `OptInVendorMailbox` 必须在模块顶部注释显式声明 `opt-in`，
+    ///   且 `OptInFeature` 不允许混用 `.write(`。
     #[test]
     fn hid_channel_contracts_and_global_bans_hold() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -337,6 +352,9 @@ mod tests {
         }
     }
 
+    /// 校验项目禁止引入或调用运行时动态库加载（`libloading`、`dlopen`、`LoadLibrary`）。
+    ///
+    /// 所有设备插件必须通过 `PLUGINS` 在编译期静态注册，不走运行时动态加载。
     #[test]
     fn no_runtime_plugin_loading() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -358,6 +376,7 @@ mod tests {
         }
     }
 
+    /// 查询未注册的设备 ID 时必须安全返回未连接状态，不能 panic 或误报为型号不支持。
     #[test]
     fn unknown_device_does_not_panic() {
         let info = read_battery("missing-mouse");
