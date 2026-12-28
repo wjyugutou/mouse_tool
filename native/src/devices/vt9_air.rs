@@ -2,7 +2,7 @@
 //!
 //! 只被动 `read_timeout` 等 0xBB。勿用 GetInputReport / Feature，会卡死鼠标。
 
-use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin};
+use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin, HidChannel};
 use hidapi::HidApi;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -18,6 +18,7 @@ const MANIFEST_JSON: &str = include_str!("../../manifests/vt9-air.json");
 
 pub static PLUGIN: DevicePlugin = DevicePlugin {
     manifest_json: MANIFEST_JSON,
+    channel: HidChannel::InterruptOnly,
     read_battery: read_vt9_battery,
 };
 

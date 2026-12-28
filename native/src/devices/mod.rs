@@ -59,12 +59,92 @@ pub fn read_battery(device_id: &str) -> BatteryInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugin_sdk::DeviceCategory;
+    use crate::plugin_sdk::{parse_manifest, DeviceCategory, HidChannel};
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn category_rank(category: DeviceCategory) -> u8 {
+        match category {
+            DeviceCategory::Mouse => 0,
+            DeviceCategory::Keyboard => 1,
+            DeviceCategory::Headset => 2,
+        }
+    }
+
+    fn strip_comments_strings_and_tests(src: &str) -> String {
+        let prod = match src.find("\n#[cfg(test)]") {
+            Some(pos) => &src[..pos],
+            None => src,
+        };
+        let bytes = prod.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            // Line comment
+            if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                out.push(b' ');
+                continue;
+            }
+            // Block comment
+            if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                i += 2;
+                let mut depth = 1usize;
+                while i < bytes.len() && depth > 0 {
+                    if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                        depth += 1;
+                        i += 2;
+                    } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                out.push(b' ');
+                continue;
+            }
+            // String literal
+            if bytes[i] == b'"' {
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+                out.push(b' ');
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                collect_rs_files(&path, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
+    }
 
     #[test]
     fn plugin_ids_are_unique_and_match_shared_manifest() {
         let metas = list_meta();
-        assert!(!metas.is_empty(), "至少注册一只鼠标");
+        assert!(!metas.is_empty(), "至少注册一只设备");
 
         let mut ids: Vec<_> = metas.iter().map(|meta| meta.id.clone()).collect();
         let len = ids.len();
@@ -72,33 +152,210 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), len, "插件 id 重复");
 
-        assert_eq!(metas[0].id, "vt9-air");
-        assert_eq!(metas[0].name, "VT9 AIR");
-        assert_eq!(metas[0].description, "雷柏 VT9 AIR 无线鼠标");
-        assert_eq!(metas[0].category, DeviceCategory::Mouse);
-        assert_eq!(default_device_id(), "vt9-air");
-        assert_eq!(metas[1].id, "razer-viper-ultimate");
-        assert_eq!(metas[1].name, "毒蝰终极版 Viper Ultimate");
-        assert_eq!(metas[1].category, DeviceCategory::Mouse);
-        assert_eq!(metas[2].id, "mchose-a5-v3-ultra-plus");
-        assert_eq!(metas[2].name, "迈从 A5 V3 Ultra+");
-        assert_eq!(metas[2].category, DeviceCategory::Mouse);
-        // 前行者 S9 Pro（第 4 只鼠标）
-        assert_eq!(metas[3].id, "qianxingzhe-s9-pro");
-        assert_eq!(metas[3].name, "前行者 S9 Pro");
-        assert_eq!(metas[3].description, "2.4G 无线游戏鼠标");
-        assert_eq!(metas[3].category, DeviceCategory::Mouse);
-        // 首只键盘设备
-        assert_eq!(metas[4].id, "vgn-s99");
-        assert_eq!(metas[4].name, "VGN S99");
-        assert_eq!(metas[4].description, "2.4G 无线机械键盘");
-        assert_eq!(metas[4].category, DeviceCategory::Keyboard);
-        assert!(find("vt9-air").is_some());
-        assert!(find("razer-viper-ultimate").is_some());
-        assert!(find("mchose-a5-v3-ultra-plus").is_some());
-        assert!(find("vgn-s99").is_some());
-        assert!(find("qianxingzhe-s9-pro").is_some());
+        assert_eq!(default_device_id(), metas[0].id);
+
+        // 分类保持单调分组（鼠标 → 键盘 → 耳机）
+        for pair in metas.windows(2) {
+            assert!(
+                category_rank(pair[0].category) <= category_rank(pair[1].category),
+                "PLUGINS 必须按 鼠标→键盘→耳机 分组排列：{}({:?}) 在 {}({:?}) 之前",
+                pair[0].id,
+                pair[0].category,
+                pair[1].id,
+                pair[1].category
+            );
+        }
+
+        let vt9 = find("vt9-air").expect("vt9-air registered").meta();
+        assert_eq!(vt9.name, "VT9 AIR");
+        assert_eq!(vt9.category, DeviceCategory::Mouse);
+        assert_eq!(
+            find("razer-viper-ultimate").expect("razer registered").meta().category,
+            DeviceCategory::Mouse
+        );
+        assert_eq!(
+            find("mchose-a5-v3-ultra-plus").expect("mchose registered").meta().category,
+            DeviceCategory::Mouse
+        );
+        assert_eq!(
+            find("qianxingzhe-s9-pro").expect("s9pro registered").meta().category,
+            DeviceCategory::Mouse
+        );
+        assert_eq!(
+            find("vgn-s99").expect("vgn-s99 registered").meta().category,
+            DeviceCategory::Keyboard
+        );
         assert!(find("missing-mouse").is_none());
+    }
+
+    #[test]
+    fn manifests_and_device_modules_are_registered_one_to_one() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifests_dir = root.join("manifests");
+        let devices_dir = root.join("src").join("devices");
+
+        let registered_ids: HashSet<String> =
+            list_meta().into_iter().map(|meta| meta.id).collect();
+        let mut manifest_ids = HashSet::new();
+
+        for entry in fs::read_dir(&manifests_dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
+            let raw = fs::read_to_string(&path).unwrap();
+            let meta = parse_manifest(&raw);
+            assert_eq!(
+                meta.id, stem,
+                "manifest 文件名与内部 id 必须一致: {}",
+                path.display()
+            );
+            assert!(
+                !meta.id.is_empty()
+                    && meta
+                        .id
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "manifest id 必须是小写短横线格式: {}",
+                meta.id
+            );
+            assert!(
+                registered_ids.contains(&meta.id),
+                "存在未在 PLUGINS 注册的 manifest: {}",
+                path.display()
+            );
+            manifest_ids.insert(meta.id);
+        }
+
+        assert_eq!(
+            manifest_ids.len(),
+            registered_ids.len(),
+            "manifest 数量与 PLUGINS 数量不一致"
+        );
+
+        for entry in fs::read_dir(&devices_dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|s| s.to_str()) != Some("rs") {
+                continue;
+            }
+            if path.file_name().and_then(|s| s.to_str()) == Some("mod.rs") {
+                continue;
+            }
+            let src = fs::read_to_string(&path).unwrap();
+            let matched = registered_ids.iter().any(|id| {
+                let needle = format!("manifests/{id}.json");
+                src.contains(&needle)
+            });
+            assert!(
+                matched,
+                "devices 模块未引用任何已注册的 manifest（可能是孤立模块或未加入 PLUGINS）: {}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn hid_channel_contracts_and_global_bans_hold() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src_dir = root.join("src");
+        let devices_dir = src_dir.join("devices");
+
+        let mut all_rs = Vec::new();
+        collect_rs_files(&src_dir, &mut all_rs);
+        for path in &all_rs {
+            let src = fs::read_to_string(path).unwrap();
+            let code = strip_comments_strings_and_tests(&src);
+            assert!(
+                !code.contains("get_input_report"),
+                "全局禁用 get_input_report，发现违规调用: {}",
+                path.display()
+            );
+        }
+
+        for plugin in PLUGINS {
+            let meta = plugin.meta();
+            let needle = format!("manifests/{}.json", meta.id);
+            let mut module_file = None;
+            for entry in fs::read_dir(&devices_dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().and_then(|s| s.to_str()) == Some("rs")
+                    && path.file_name().and_then(|s| s.to_str()) != Some("mod.rs")
+                {
+                    let src = fs::read_to_string(&path).unwrap();
+                    if src.contains(&needle) {
+                        module_file = Some((path, src));
+                        break;
+                    }
+                }
+            }
+            let (path, src) = module_file.unwrap_or_else(|| {
+                panic!("找不到插件 {} 对应的 devices 模块", meta.id)
+            });
+            let code = strip_comments_strings_and_tests(&src);
+            let header: String = src
+                .lines()
+                .take(20)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .to_lowercase();
+
+            match plugin.channel {
+                HidChannel::InterruptOnly => {
+                    assert!(
+                        !code.contains("send_feature_report")
+                            && !code.contains("get_feature_report")
+                            && !code.contains(".write("),
+                        "{} 声明为 InterruptOnly，禁止 Feature 或 Output 写入: {}",
+                        meta.id,
+                        path.display()
+                    );
+                }
+                HidChannel::OptInFeature => {
+                    assert!(
+                        header.contains("opt-in"),
+                        "{} 使用 OptInFeature，模块顶部注释必须显式写明 opt-in: {}",
+                        meta.id,
+                        path.display()
+                    );
+                    assert!(
+                        !code.contains(".write("),
+                        "{} 声明为 OptInFeature，如需 Output 写入请改用 OptInVendorMailbox: {}",
+                        meta.id,
+                        path.display()
+                    );
+                }
+                HidChannel::OptInVendorMailbox => {
+                    assert!(
+                        header.contains("opt-in"),
+                        "{} 使用 OptInVendorMailbox，模块顶部注释必须显式写明 opt-in: {}",
+                        meta.id,
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_runtime_plugin_loading() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let cargo_toml = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+        assert!(
+            !cargo_toml.contains("libloading") && !cargo_toml.contains("dlopen"),
+            "禁止运行时动态加载插件库"
+        );
+        let mut all_rs = Vec::new();
+        collect_rs_files(&root.join("src"), &mut all_rs);
+        for path in &all_rs {
+            let src = fs::read_to_string(path).unwrap();
+            let code = strip_comments_strings_and_tests(&src);
+            assert!(
+                !code.contains("libloading") && !code.contains("LoadLibrary"),
+                "禁止运行时动态加载插件: {}",
+                path.display()
+            );
+        }
     }
 
     #[test]

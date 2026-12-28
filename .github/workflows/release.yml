@@ -49,6 +49,11 @@ jobs:
           echo "VER=$VER" >> "$GITHUB_ENV"
           node scripts/sync-version.mjs --check "$VER"
 
+      - name: Check invariants and unit tests
+        run: |
+          node scripts/check-invariants.mjs
+          node --test scripts/status.test.mjs
+
       - name: nsh check
         run: node scripts/nsh.mjs check
 

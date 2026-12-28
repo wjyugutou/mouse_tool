@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node（只跑 scripts/*.mjs，不装依赖）
+        uses: setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: native -> ../target
+
+      - name: Check invariants & status unit tests
+        run: |
+          node scripts/check-invariants.mjs
+          node --test scripts/status.test.mjs
+
+      - name: Rust unit tests
+        run: cargo test --manifest-path native/Cargo.toml
+
+      - name: Install nsh CLI & check
+        run: |
+          node scripts/nsh.mjs --version
+          node scripts/nsh.mjs check

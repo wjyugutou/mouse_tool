@@ -50,7 +50,7 @@
 //! - `get_input_report` 对任何设备都不许用（项目硬规则）
 //! - S99 这只设备「不主动推送」，只能主机问一次、设备答一次
 
-use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin};
+use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin, HidChannel};
 use hidapi::{HidApi, HidDevice};
 use std::sync::Mutex;
 use std::thread;
@@ -87,6 +87,7 @@ const MANIFEST_JSON: &str = include_str!("../../manifests/vgn-s99.json");
 
 pub static PLUGIN: DevicePlugin = DevicePlugin {
     manifest_json: MANIFEST_JSON,
+    channel: HidChannel::OptInVendorMailbox,
     read_battery: read_vgn_s99_battery,
 };
 

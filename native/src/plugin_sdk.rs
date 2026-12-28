@@ -65,13 +65,27 @@ impl BatteryInfo {
     }
 }
 
-/// 编译期注册的一只鼠标。
+/// 设备插件声明的 HID 通信通道。
+///
+/// 编译期显式声明，避免将 Feature / Output 通道误用到仅支持被动中断读的设备。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HidChannel {
+    /// 默认：仅允许中断 `read_timeout`（禁止 Feature / Output / `GetInputReport`）。
+    InterruptOnly,
+    /// Opt-in Feature 报告（仅限描述符含 `B1` 项的设备；禁止 `GetInputReport`）。
+    OptInFeature,
+    /// Opt-in 厂商报文（Output `write` + Input 中断读回，可选旧固件 Feature 回退；禁止 `GetInputReport`）。
+    OptInVendorMailbox,
+}
+
+/// 编译期注册的一只设备。
 pub struct DevicePlugin {
     /// `include_str!` 进来的 manifest（`native/manifests/<id>.json`），设备元数据只写这一处。
     pub manifest_json: &'static str,
-    /// 读取电量。默认只做中断读。
-    /// Feature 报告只允许模块文档写明 opt-in 的插件使用（雷蛇）。
-    /// 雷柏 VT9 禁止 Feature / `GetInputReport`。
+    /// 显式声明的 HID 通信通道（供编译期契约与测试检查）。
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub channel: HidChannel,
+    /// 读取电量。默认只做中断读，禁止 `get_input_report`。
     pub read_battery: fn() -> Result<BatteryInfo, String>,
 }
 

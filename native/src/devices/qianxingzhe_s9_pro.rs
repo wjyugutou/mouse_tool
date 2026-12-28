@@ -42,7 +42,7 @@
 //! - 最多重试有限次，不循环轰炸
 //! - `get_input_report` 对任何设备都不许用（项目硬规则）
 
-use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin};
+use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin, HidChannel};
 use hidapi::{HidApi, HidDevice};
 use std::sync::Mutex;
 use std::thread;
@@ -132,6 +132,7 @@ const MANIFEST_JSON: &str = include_str!("../../manifests/qianxingzhe-s9-pro.jso
 
 pub static PLUGIN: DevicePlugin = DevicePlugin {
     manifest_json: MANIFEST_JSON,
+    channel: HidChannel::OptInFeature,
     read_battery: read_s9_pro_battery,
 };
 

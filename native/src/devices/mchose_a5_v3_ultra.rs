@@ -22,7 +22,7 @@
 //! 因此：先走 `0x4D/0x0900`，失败再退回旧 `0x11/0x06` Feature；
 //! `0x1012` MagDock 只有充电/灯光，不提供电量，不打开它。
 
-use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin};
+use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin, HidChannel};
 use hidapi::{HidApi, HidDevice};
 use std::sync::Mutex;
 use std::thread;
@@ -57,6 +57,7 @@ const MANIFEST_JSON: &str =
 
 pub static PLUGIN: DevicePlugin = DevicePlugin {
     manifest_json: MANIFEST_JSON,
+    channel: HidChannel::OptInVendorMailbox,
     read_battery: read_mchose_a5_v3_ultra_battery,
 };
 

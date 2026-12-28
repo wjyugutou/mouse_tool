@@ -7,7 +7,7 @@
 //! 不要把这条路径复制到雷柏 VT9 AIR。VT9 只能中断 `read_timeout`，
 //! Feature / `GetInputReport` 会卡死那只鼠标。本文件也不调用 `get_input_report`。
 
-use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin};
+use crate::plugin_sdk::{parse_manifest, BatteryInfo, DevicePlugin, HidChannel};
 use hidapi::{HidApi, HidDevice};
 use std::thread;
 use std::time::Duration;
@@ -51,6 +51,7 @@ const MANIFEST_JSON: &str = include_str!("../../manifests/razer-viper-ultimate.j
 
 pub static PLUGIN: DevicePlugin = DevicePlugin {
     manifest_json: MANIFEST_JSON,
+    channel: HidChannel::OptInFeature,
     read_battery: read_viper_ultimate_battery,
 };
 
