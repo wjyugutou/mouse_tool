@@ -6,7 +6,7 @@
 
 通过 HID 协议直接读取设备电量，无需依赖厂商控制软件常驻运行。采用模块化设备插件架构，将鼠标协议适配与应用核心功能解耦，让新设备的接入更加清晰、简单。
 
-> 当前分支已从 Tauri + React 迁到 NSH mixed 模式（Rust crate + TSX 界面），托盘常驻内存约 18 MB（旧版约 190 MB）。Tauri 旧代码已删除，需要时可从提交 `aa6f6d5` 找回。新旧功能对比见 [todoList.md](todoList.md)。
+> 当前分支已从 Tauri + React 迁到 NSH mixed 模式（Rust crate + TSX 界面）。Tauri 旧代码已删除，需要时可从提交 `aa6f6d5` 找回。
 
 仓库：[wjyugutou/mouse_tool](https://github.com/wjyugutou/mouse_tool)
 
@@ -72,17 +72,17 @@ pnpm package    # nsh package --target windows --icon assets/icon.png
 
 ## 📦 下载安装
 
-前往 [GitHub Releases](https://github.com/wjyugutou/mouse_tool/releases) 下载 `yugutou_tool-<版本>-setup.exe`。旧版 Tauri（MSI）不能应用内直接升级到 NSH 版，需要手动安装一次新版（见 todoList.md）。
+前往 [GitHub Releases](https://github.com/wjyugutou/mouse_tool/releases) 下载 `yugutou_tool-<版本>-setup.exe`。旧版 Tauri（MSI）不能应用内直接升级到 NSH 版，需要手动安装一次新版并卸载旧 MSI。
 
 ## 🧩 扩展设备支持
 
 每款设备一个 Rust 文件，实现插件契约并在注册表追加一行；界面从注册表读取设备列表，无需改主窗口、设置页和托盘。
 
-- 契约：`native/src/plugin_sdk.rs`（`DevicePlugin` / `BatteryInfo`）
+- 契约：`native/src/plugin_sdk.rs`（`DevicePlugin` / `HidChannel` / `BatteryInfo`）
 - 实现：`native/src/devices/<id>.rs`，在 `native/src/devices.rs` 的 `PLUGINS` 注册
 - 元数据：`native/manifests/<id>.json`（`include_str!` 编进二进制）
 
-详细说明请参阅 [设备插件开发指南](docs/plugin-development.md)。
+所有注册表一致性、HID 通道安全与单源约束均由编译期类型、Clippy 门禁（`native/clippy.toml`）、Rust 单元测试（`native/src/devices.rs`）与 `scripts/check-invariants.mjs` 自动守卫；各设备协议细节与实测帧格式见对应 `native/src/devices/*.rs` 顶部文档注释。
 
 ### 已注册设备
 
@@ -100,7 +100,7 @@ pnpm package    # nsh package --target windows --icon assets/icon.png
 - `App.tsx`、`src/` — TSX 界面（首页、设置、侧栏、标题栏、托盘状态）
 - `native/src/lib.rs` — 原生模块 `Mouse`（导出给 TSX 的接口）
 - `native/src/hub.rs` — 设备轮询与电量快照
-- `native/src/devices/` — 插件注册表与各设备 HID 实现
+- `native/src/devices.rs`、`native/src/devices/` — 插件注册表、架构守卫测试与各设备 HID 实现
 - `native/src/settings.rs`、`autostart.rs`、`app_log.rs`、`tray_icon.rs` — 设置、开机自启、日志、托盘图标
 - `tools/hid-probe/` — 独立 HID 探针 crate（协议调试用，不参与应用构建）
 
