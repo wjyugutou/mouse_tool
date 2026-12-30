@@ -13,10 +13,12 @@ mod hub;
 mod plugin_sdk;
 mod settings;
 mod tray_icon;
+mod updater;
 
 use nsh_core::prelude::*;
 use plugin_sdk::{BatteryInfo, DeviceCategory};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 本 crate 导出给 TSX 的内容：`import { Mouse } from "yugutou/native"`。
 #[native_module("yugutou/native")]
@@ -96,6 +98,38 @@ pub struct SettingsPatch {
     pub tray_categories: Option<Vec<String>>,
     /// 是否自动刷新。
     pub auto_refresh: Option<bool>,
+}
+
+/// 检查更新发现的新版本信息。
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct UpdateInfo {
+    /// 新版本号。
+    pub version: String,
+    /// 更新说明。
+    pub notes: Option<String>,
+    /// 安装包下载地址（当前安装目录不可写时供手动打开）。
+    pub url: String,
+    /// 是否支持应用内自动下载并替换安装。
+    pub can_install: bool,
+}
+
+/// 更新包下载进度。
+#[derive(Debug, Clone, Copy, Default, PartialEq, JsObject)]
+pub struct UpdateProgress {
+    /// 已下载字节数。
+    pub received: f64,
+    /// 总字节数；未知时为空。
+    pub total: Option<f64>,
+}
+
+struct CancelOnDrop(Option<Spawned<()>>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if let Some(task) = self.0.take() {
+            task.cancel();
+        }
+    }
 }
 
 fn category_name(category: DeviceCategory) -> String {
@@ -321,5 +355,70 @@ impl Mouse {
     /// 应用版本。
     pub fn app_version() -> String {
         env!("CARGO_PKG_VERSION").to_string()
+    }
+
+    /// 当前是否为打包安装环境（支持自更新检查）。
+    pub fn can_update() -> bool {
+        updater::can_update()
+    }
+
+    /// 检查更新（实时跟随系统代理）。
+    pub async fn check_update(locale: Option<String>) -> Result<Option<UpdateInfo>, String> {
+        let found = blocking(move || updater::check_blocking(locale.as_deref()))
+            .await
+            .map_err(|err| format!("检查更新任务失败: {err}"))??;
+        Ok(found.map(|item| UpdateInfo {
+            version: item.version,
+            notes: item.notes,
+            url: item.url,
+            can_install: item.can_install,
+        }))
+    }
+
+    /// 下载上次检查发现的新版本并校验 SHA-256（实时跟随系统代理）。
+    pub async fn download_update(
+        #[args(progress)] on_progress: Option<Callback<UpdateProgress>>,
+    ) -> Result<(), String> {
+        let progress = Arc::new(updater::DownloadProgress::default());
+        let final_cb = on_progress.clone();
+        let _reporter = CancelOnDrop(on_progress.map(|cb| {
+            let progress = Arc::clone(&progress);
+            spawn(async move {
+                let mut last_received = u64::MAX;
+                loop {
+                    timer(Duration::from_millis(80)).await;
+                    let (received, total) = progress.snapshot();
+                    if received != last_received {
+                        last_received = received;
+                        cb.post(UpdateProgress {
+                            received: received as f64,
+                            total: total.map(|t| t as f64),
+                        });
+                    }
+                }
+            })
+        }));
+        let worker_progress = Arc::clone(&progress);
+        let result = blocking(move || updater::download_blocking(&worker_progress))
+            .await
+            .map_err(|err| format!("下载更新任务失败: {err}"))?;
+        drop(_reporter);
+        if result.is_ok() {
+            if let Some(cb) = final_cb {
+                let (received, total) = progress.snapshot();
+                cb.post(UpdateProgress {
+                    received: received as f64,
+                    total: total.map(|t| t as f64),
+                });
+            }
+        }
+        result
+    }
+
+    /// 替换安装目录为已下载的新版本（成功后由前端调用 `Application.restart()` 重启）。
+    pub async fn install_update() -> Result<(), String> {
+        blocking(updater::install_blocking)
+            .await
+            .map_err(|err| format!("安装更新任务失败: {err}"))?
     }
 }

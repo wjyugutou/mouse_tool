@@ -1,14 +1,15 @@
 /**
- * 应用更新：`nsh/updater` 读 nsh.json 的 `"updater"`（GitHub Release 的 latest.json，`publicKey` 验签），
- * 下载、按清单校验 SHA-256 与大小，替换安装目录后重启。
+ * 应用更新：Rust 侧复用 `nsh-updater` 读打包的 `nsh-updater.json`（GitHub Release 的 latest.json，
+ * `publicKey` 验签），每次检查和下载都实时读取系统代理，按清单校验 SHA-256 与大小，替换安装目录后重启。
  * 启动 15 秒后自动查一次，之后每 6 小时一次；自动检查只在发现新版本时提示，失败不打扰。
  */
 import { openUrl, signal } from "nsh";
-import { checkForUpdate, downloadUpdate, installAndRestart, shellInfo, type AppUpdate } from "nsh/updater";
+import { Application } from "nsh/desktop";
+import { Mouse, type UpdateInfo } from "yugutou/native";
 
 export type UpdatePhase = "idle" | "checking" | "latest" | "available" | "downloading" | "installing" | "error";
 
-export const update = signal<AppUpdate | null>(null);
+export const update = signal<UpdateInfo | null>(null);
 export const phase = signal<UpdatePhase>("idle");
 export const message = signal("");
 /** 下载进度 0–1；总大小未知时为 null。 */
@@ -23,9 +24,9 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 只有打包安装的应用能更新；`nsh run` / `nsh test` 下 `shellInfo().version` 为 null。 */
+/** 只有打包安装的应用能更新；`nsh run` / `nsh test` 下 `Mouse.canUpdate()` 为 false。 */
 export function canUpdateHere(): boolean {
-  return shellInfo().version != null;
+  return Mouse.canUpdate();
 }
 
 export function isBusy(): boolean {
@@ -49,7 +50,7 @@ export async function check(manual: boolean): Promise<void> {
     message.set("正在检查…");
   }
   try {
-    const found = await checkForUpdate({ locale: "zh-CN" });
+    const found = await Mouse.checkUpdate("zh-CN");
     update.set(found);
     if (found) {
       phase.set("available");
@@ -83,16 +84,19 @@ export async function install(): Promise<void> {
   phase.set("downloading");
   progress.set(0);
   message.set(`正在下载 ${found.version}…`);
+  let restarting = false;
   try {
-    await downloadUpdate(({ received, total }) => progress.set(total ? received / total : null));
+    await Mouse.downloadUpdate(({ received, total }) => progress.set(total ? received / total : null));
     phase.set("installing");
     message.set("下载完成，正在安装并重启…");
-    await installAndRestart();
+    await Mouse.installUpdate();
+    restarting = true;
+    Application.restart();
   } catch (e) {
     phase.set("error");
     message.set(`更新失败：${errorText(e)}`);
   } finally {
-    busy = false;
+    if (!restarting) busy = false;
   }
 }
 
