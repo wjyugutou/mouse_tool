@@ -210,9 +210,12 @@ fn read_via_mailbox(device: &HidDevice) -> Result<BatteryInfo, String> {
     for attempt in 1..=ATTEMPTS {
         drain_input(device);
         let frame = mailbox_frame(CMD_DEVICE_INFO, &[]);
-        device
+        let written = device
             .write(&frame)
             .map_err(|err| format!("写 0x4D 报文失败: {err}"))?;
+        if written < frame.len() {
+            return Err(format!("写 0x4D 报文短写: {written}/{} 字节", frame.len()));
+        }
 
         match read_mailbox_reply(device, CMD_DEVICE_INFO, REPLY_TIMEOUT) {
             Ok(data) => match parse_mailbox_info(&data) {
@@ -230,7 +233,9 @@ fn read_via_mailbox(device: &HidDevice) -> Result<BatteryInfo, String> {
                 last_err = format!("attempt {attempt}: {err}");
             }
         }
-        thread::sleep(RETRY_GAP);
+        if attempt < ATTEMPTS {
+            thread::sleep(RETRY_GAP);
+        }
     }
 
     Err(last_err)
@@ -384,7 +389,7 @@ fn read_via_legacy_feature(device: &HidDevice) -> Result<BatteryInfo, String> {
 }
 
 fn legacy_request(cmd: u8) -> Vec<u8> {
-    let mut body = vec![0u8; LEGACY_PAYLOAD];
+    let mut body = [0u8; LEGACY_PAYLOAD];
     body[0] = cmd;
     let mut frame = Vec::with_capacity(LEGACY_PAYLOAD + 1);
     frame.push(LEGACY_REPORT);
@@ -535,7 +540,7 @@ mod tests {
     #[test]
     fn rejects_legacy_empty_payload() {
         let mut resp = vec![LEGACY_REPORT, CMD_LEGACY_STATUS ^ 0xFF];
-        resp.extend(std::iter::repeat(0xFF).take(LEGACY_PAYLOAD));
+        resp.extend(std::iter::repeat_n(0xFF, LEGACY_PAYLOAD));
         let err = parse_legacy_status(&resp).unwrap_err();
         assert!(err.contains("空 payload") || err.contains("无链路"));
     }

@@ -70,3 +70,19 @@ test('modelUncertain banner only shows when connected and uncertain', () => {
   assert.equal(modelUncertainText(sample({ modelUncertain: true })), '型号按 S9 系列处理')
   assert.equal(modelUncertainText(sample({ connected: false, modelUncertain: true })), null)
 })
+
+// 回归守卫：levelFromInfo / statusText / hintText 对 unsupported 的优先级必须完全一致。
+test('unsupported priority is consistent across levelFromInfo, statusText, and hintText', () => {
+  const s = sample({ connected: false, unsupported: true, detail: '仅支持已适配型号' })
+  assert.equal(levelFromInfo(s), 'unsupported')
+  assert.equal(statusText(s, false, null), '该型号暂不支持')
+  assert.equal(hintText(s, false, null, true), '仅支持已适配型号')
+})
+
+// 回归守卫：充电中即使电量处于低电量区间，也必须优先判定为充电状态而非低电量。
+test('charging takes precedence over low battery percentage', () => {
+  const s = sample({ connected: true, charging: true, percent: 5 })
+  assert.equal(levelFromInfo(s), 'charging')
+  assert.equal(statusText(s, false, null), '充电中')
+  assert.match(hintText(s, false, null, true), /正在充电/)
+})

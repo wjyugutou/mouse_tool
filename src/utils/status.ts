@@ -105,8 +105,8 @@ export function percentText(info: Battery | null): string {
 export function statusText(info: Battery | null, loading: boolean, error: string | null): string {
   if (error) return "读取失败";
   if (!info) return loading ? "正在读取…" : "等待读取";
-  if (!info.connected) return "设备未连接";
   if (info.unsupported) return "该型号暂不支持";
+  if (!info.connected) return "设备未连接";
   if (info.charging) return "充电中";
   if (info.percent == null) return "等待电量数据";
   if (info.percent <= 15) return "电量偏低";
@@ -116,8 +116,8 @@ export function statusText(info: Battery | null, loading: boolean, error: string
 export function hintText(info: Battery | null, loading: boolean, error: string | null, auto: boolean): string {
   if (error) return "请检查设备连接后重试。";
   if (!info) return loading ? "正在从设备读取 HID 数据。" : "准备读取设备状态。";
-  if (!info.connected) return "未检测到接收器或设备，请检查连接后重试。";
   if (info.unsupported) return info.detail || "检测到的设备型号不在本版支持范围内。";
+  if (!info.connected) return "未检测到接收器或设备，请检查连接后重试。";
   if (info.charging) {
     return info.percent == null
       ? "正在充电。该设备充电时不上报百分比，充满或拔线后会自动更新。"

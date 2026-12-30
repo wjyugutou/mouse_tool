@@ -283,15 +283,24 @@ fn read_battery_once(device: &HidDevice) -> Result<(u8, bool), ReadError> {
         drain_input(device);
 
         let frame = battery_request();
-        if let Err(err) = device.write(&frame) {
-            return Err(ReadError::Write(format!("{err}")));
+        match device.write(&frame) {
+            Ok(written) if written >= frame.len() => {}
+            Ok(written) => {
+                return Err(ReadError::Write(format!(
+                    "短写 Output 报文: {written}/{} 字节",
+                    frame.len()
+                )));
+            }
+            Err(err) => return Err(ReadError::Write(format!("{err}"))),
         }
 
         match wait_for_battery_reply(device, REPLY_TIMEOUT) {
             Ok(result) => return Ok(result),
             Err(err) => last_err = format!("第 {attempt} 次: {err}"),
         }
-        thread::sleep(RETRY_GAP);
+        if attempt < ATTEMPTS {
+            thread::sleep(RETRY_GAP);
+        }
     }
 
     Err(ReadError::NoReply(last_err))
@@ -302,9 +311,13 @@ fn wait_for_battery_reply(device: &HidDevice, timeout: Duration) -> Result<(u8, 
     let deadline = Instant::now() + timeout;
     let mut saw_other = None;
 
-    while Instant::now() < deadline {
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if remaining.is_zero() {
+            break;
+        }
+        let step_ms = i32::try_from(remaining.as_millis().min(100)).unwrap_or(100).max(1);
         let mut buf = [0u8; 256];
-        match device.read_timeout(&mut buf, 100) {
+        match device.read_timeout(&mut buf, step_ms) {
             Ok(0) => continue,
             Ok(n) => {
                 let resp = &buf[..n];
