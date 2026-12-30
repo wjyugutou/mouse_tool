@@ -1,0 +1,12 @@
+# Rust Harness（Clippy 门禁配置）
+# 生产代码禁止裸 unwrap/expect/panic，测试代码放行以免制造无意义样板。
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+
+# 全局编译期禁用危险 API：把文档红线下沉成编译器门禁。
+disallowed-methods = [
+  { path = "hidapi::HidDevice::get_input_report", reason = "全局禁止 GetInputReport，会导致雷柏等无线鼠标卡死；请改用中断 read_timeout 或按设备通道使用 opt-in 报文" },
+  { path = "hidapi::HidDevice::read", reason = "禁止无超时阻塞读取 HID，避免后台采样线程永久卡死；请改用 read_timeout" },
+]

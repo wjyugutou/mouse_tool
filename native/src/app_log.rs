@@ -59,7 +59,12 @@ fn install_logs_dir() -> Option<PathBuf> {
     }
     // 探测是否可写（Program Files 等常失败）
     let probe = dir.join(".write_probe");
-    match OpenOptions::new().create(true).write(true).open(&probe) {
+    match OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&probe)
+    {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
             Some(dir)
@@ -160,6 +165,7 @@ fn local_offset_secs() -> i32 {
     #[cfg(windows)]
     {
         #[repr(C)]
+        #[derive(Default)]
         struct WinSystemTime {
             _year: u16,
             _month: u16,
@@ -171,6 +177,7 @@ fn local_offset_secs() -> i32 {
             _milliseconds: u16,
         }
         #[repr(C)]
+        #[derive(Default)]
         struct TimeZoneInformation {
             bias: i32,
             _standard_name: [u16; 32],
@@ -188,7 +195,9 @@ fn local_offset_secs() -> i32 {
         const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
         const TIME_ZONE_ID_INVALID: u32 = 0xFFFF_FFFF;
         const _: () = assert!(std::mem::size_of::<TimeZoneInformation>() == 172);
-        let mut info = unsafe { std::mem::zeroed::<TimeZoneInformation>() };
+        let mut info = TimeZoneInformation::default();
+        #[expect(unsafe_code, reason = "调用 Win32 GetTimeZoneInformation 查询本机时区偏移")]
+        // SAFETY: `info` 是按 Win32 TIME_ZONE_INFORMATION（172 字节）对齐并初始化的可写栈结构体。
         let kind = unsafe { GetTimeZoneInformation(&mut info) };
         if kind == TIME_ZONE_ID_INVALID {
             return 0;
@@ -266,6 +275,7 @@ mod tests {
     #[cfg(windows)]
     fn local_wall() -> (u16, u16, u16, u16, u16, u16) {
         #[repr(C)]
+        #[derive(Default)]
         struct SystemTime {
             year: u16,
             month: u16,
@@ -280,8 +290,12 @@ mod tests {
         extern "system" {
             fn GetLocalTime(st: *mut SystemTime);
         }
-        let mut st = unsafe { std::mem::zeroed() };
-        unsafe { GetLocalTime(&mut st) };
+        let mut st = SystemTime::default();
+        #[expect(unsafe_code, reason = "测试内调用 Win32 GetLocalTime 获取系统墙钟对照")]
+        // SAFETY: `st` 是按 Win32 SYSTEMTIME 布局初始化的可写栈结构体。
+        unsafe {
+            GetLocalTime(&mut st)
+        };
         (st.year, st.month, st.day, st.hour, st.minute, st.second)
     }
 

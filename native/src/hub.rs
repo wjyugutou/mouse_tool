@@ -273,11 +273,11 @@ pub(crate) fn read_shared(device_id: &str, fresh: bool) -> BatteryInfo {
         // 读空电量时沿用该设备上次有效值（休眠常见），断连 / 不支持不沿用。
         let info = if publish_it {
             match inner.samples.get(device_id) {
-                Some(cache) => keep_last_percent(&cache.info, raw.clone()),
-                None => raw.clone(),
+                Some(cache) => keep_last_percent(&cache.info, raw),
+                None => raw,
             }
         } else {
-            raw.clone()
+            raw
         };
         if let Some(flight) = inner.flight.as_mut().filter(|flight| flight.seq == seq) {
             flight.done = true;

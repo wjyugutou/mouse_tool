@@ -38,7 +38,7 @@ const deviceIds = readdirSync(manifestsDir)
 
 if (deviceIds.length === 0) errors.push('native/manifests/ 下没有任何设备清单')
 
-// 2. 前端 TSX/TS 不可硬编码设备 id、不可另起设置存储、不可绕过 hub 轮询 Mouse.read
+// 2. 前端 TSX/TS 不可硬编码设备 id、不可另起设置存储、不可绕过 store/hub 维护第二份真值
 const uiFiles = [join(root, 'App.tsx'), ...walk(join(root, 'src'), ['.ts', '.tsx'])]
 for (const file of uiFiles) {
   const r = rel(file)
@@ -57,41 +57,77 @@ for (const file of uiFiles) {
     }
   }
 
+  if (/\b(?:from|require\s*\()\s*["'](?:node:)?fs(?:\/promises)?["']/.test(code)) {
+    errors.push(`${r}: 禁止在前端引入 fs 另起 JSON 持久化设置或状态，必须统一走 Rust settings.rs`)
+  }
+
+  if (r !== 'src/store.ts') {
+    for (const method of ['devices', 'settings', 'samples', 'version']) {
+      if (new RegExp(`\\bMouse\\.${method}\\s*\\(`).test(code)) {
+        errors.push(`${r}: Mouse.${method}() 只能由 src/store.ts 统一拉取快照，禁止在组件内各自缓存状态`)
+      }
+    }
+  }
+
   if (/\bMouse\.read\s*\(/.test(code) && r !== 'src/Home.tsx') {
     errors.push(`${r}: Mouse.read 只能从 src/Home.tsx 调用，禁止在多处各自发起 HID 读取`)
   }
 
-  if (/setInterval\s*\([^)]*Mouse\.read/.test(code)) {
-    errors.push(`${r}: 禁止在前端用 setInterval 轮询 Mouse.read，采样周期由 Rust hub 控制`)
+  if (/\bsetInterval\s*\(/.test(code) && r !== 'App.tsx' && r !== 'src/updater.ts') {
+    errors.push(`${r}: 禁止在前端另开 setInterval 轮询（仅 App.tsx 的 pull 与 src/updater.ts 允许使用）`)
   }
 }
 
-// 3. Rust settings.rs 与 lib.rs 的单源约束
+// 3. Rust 壳层与 settings.rs / lib.rs 的单源约束
+function stripRustComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/.*$/gm, ' ')
+}
+
+const rustShellFiles = ['lib.rs', 'hub.rs', 'settings.rs', 'tray_icon.rs']
+for (const name of rustShellFiles) {
+  const full = join(root, 'native', 'src', name)
+  const prod = stripRustComments(readFileSync(full, 'utf8').split('\n#[cfg(test)]')[0])
+  for (const id of deviceIds) {
+    if (prod.includes(`"${id}"`)) {
+      errors.push(`native/src/${name}: 壳层生产代码禁止硬编码设备 id "${id}"，必须从 devices 注册表获取`)
+    }
+  }
+}
+
 const settingsRs = readFileSync(join(root, 'native', 'src', 'settings.rs'), 'utf8')
 const settingsProd = settingsRs.split('\n#[cfg(test)]')[0]
-for (const id of deviceIds) {
-  if (settingsProd.includes(`"${id}"`)) {
-    errors.push(`native/src/settings.rs: 默认设备不能硬编码 "${id}"，必须用 devices::default_device_id()`)
-  }
-}
-
 const settingsStructMatch = settingsProd.match(/pub\(crate\) struct Settings\s*\{([\s\S]*?)\n\}/)
 const libRs = readFileSync(join(root, 'native', 'src', 'lib.rs'), 'utf8')
 const appSettingsMatch = libRs.match(/pub struct AppSettings\s*\{([\s\S]*?)\n\}/)
-if (!settingsStructMatch || !appSettingsMatch) {
-  errors.push('未能解析 Settings 或 AppSettings 结构体定义')
+const settingsPatchMatch = libRs.match(/pub struct SettingsPatch\s*\{([\s\S]*?)\n\}/)
+const updateSettingsMatch = libRs.match(/pub fn update_settings\s*\([\s\S]*?\n    \}/)
+
+if (!settingsStructMatch || !appSettingsMatch || !settingsPatchMatch || !updateSettingsMatch) {
+  errors.push('未能解析 Settings / AppSettings / SettingsPatch / update_settings 定义')
 } else {
   const rustFields = [...settingsStructMatch[1].matchAll(/pub\s+([a-z_]+)\s*:/g)].map((m) => m[1])
   const jsFields = new Set([...appSettingsMatch[1].matchAll(/pub\s+([a-z_]+)\s*:/g)].map((m) => m[1]))
+  const patchFields = new Set([...settingsPatchMatch[1].matchAll(/pub\s+([a-z_]+)\s*:/g)].map((m) => m[1]))
+  const updateBody = updateSettingsMatch[0]
   const expectedMapped = {
     selected_by_category: ['selected_mouse', 'selected_keyboard', 'selected_headset'],
     launch_at_login: [], // 由 Mouse.autostartEnabled / Mouse.setAutostart 单独暴露
   }
+  const nonPatchFields = new Set(['selected_by_category', 'tray_device_id', 'launch_at_login'])
   for (const field of rustFields) {
     const targets = expectedMapped[field] ?? [field]
     for (const t of targets) {
       if (!jsFields.has(t)) {
         errors.push(`Settings.${field} 未在 native/src/lib.rs 的 AppSettings 中暴露为 ${t}`)
+      }
+    }
+    if (!nonPatchFields.has(field)) {
+      if (!patchFields.has(field)) {
+        errors.push(`Settings.${field} 未在 native/src/lib.rs 的 SettingsPatch 中暴露`)
+      } else if (!new RegExp(`\\b${field}\\b`).test(updateBody)) {
+        errors.push(`SettingsPatch.${field} 未在 Mouse::update_settings 中处理`)
       }
     }
   }

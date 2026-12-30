@@ -8,7 +8,7 @@
   "scripts": {
     "nsh": "node scripts/nsh.mjs",
     "dev": "node scripts/nsh.mjs run",
-    "check": "node scripts/check-invariants.mjs && node scripts/nsh.mjs check",
+    "check": "node scripts/check-invariants.mjs && cargo clippy --manifest-path native/Cargo.toml --all-targets -- -D warnings && node scripts/nsh.mjs check",
     "test": "node scripts/check-invariants.mjs && node --test scripts/status.test.mjs && node scripts/nsh.mjs test",
     "build": "node scripts/nsh.mjs build --release",
     "package": "node scripts/nsh.mjs package --target windows --icon assets/icon.png && node scripts/installer-zh.mjs",

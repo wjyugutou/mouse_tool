@@ -29,8 +29,10 @@ jobs:
           node scripts/check-invariants.mjs
           node --test scripts/status.test.mjs
 
-      - name: Rust unit tests
-        run: cargo test --manifest-path native/Cargo.toml
+      - name: Rust clippy & unit tests
+        run: |
+          cargo clippy --manifest-path native/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path native/Cargo.toml
 
       - name: Install nsh CLI & check
         run: |

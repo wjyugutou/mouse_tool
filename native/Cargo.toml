@@ -18,3 +18,34 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+
+# 严格但不误伤的 Rust Harness：把能由编译器拦住的约束留在构建期，不靠自然语言叮嘱。
+[lints.rust]
+unsafe_code = "deny"
+unused_macro_rules = "warn"
+
+[lints.clippy]
+# 生产代码禁止裸 panic/unwrap/expect、未写 SAFETY 说明的 unsafe 与调试残留（测试代码由 clippy.toml 放行）
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+undocumented_unsafe_blocks = "deny"
+
+# 抑制 AI 常见的无脑 clone、低效传参与过期 allow 堆积
+redundant_clone = "warn"
+clone_on_ref_ptr = "warn"
+manual_let_else = "warn"
+inefficient_to_string = "warn"
+needless_pass_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+# 底层字节解析与数值转换安全
+checked_conversions = "warn"
+cast_lossless = "warn"
+lossy_float_literal = "warn"

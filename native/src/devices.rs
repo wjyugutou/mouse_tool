@@ -244,6 +244,11 @@ mod tests {
                 meta.id
             );
             assert!(
+                !meta.name.trim().is_empty() && !meta.description.trim().is_empty(),
+                "manifest 的 name 与 description 不能为空: {}",
+                path.display()
+            );
+            assert!(
                 registered_ids.contains(&meta.id),
                 "存在未在 PLUGINS 注册的 manifest: {}",
                 path.display()
@@ -265,6 +270,11 @@ mod tests {
             assert!(
                 matched,
                 "devices 模块未引用任何已注册的 manifest（可能是孤立模块或未加入 PLUGINS）: {}",
+                path.display()
+            );
+            assert!(
+                src.contains("#[cfg(test)]") && src.contains("#[test]"),
+                "设备插件模块必须包含解析器单元测试（#[cfg(test)] 与 #[test]）: {}",
                 path.display()
             );
         }
@@ -304,7 +314,7 @@ mod tests {
                 .unwrap_or_else(|| {
                     panic!("找不到插件 {} 对应的 devices 模块", meta.id)
                 });
-            let code = strip_comments_strings_and_tests(&src);
+            let code = strip_comments_strings_and_tests(src);
             let header: String = src
                 .lines()
                 .take(20)
@@ -344,14 +354,23 @@ mod tests {
                         meta.id,
                         path.display()
                     );
+                    assert!(
+                        !code.contains("if let Err(") || !code.contains(".write(")
+                            || !code.lines().any(|line| {
+                                line.contains("if let Err(") && line.contains(".write(")
+                            }),
+                        "{} 调用 HID .write() 禁止使用 `if let Err(...) = ...write(...)` 忽略短写字节数: {}",
+                        meta.id,
+                        path.display()
+                    );
                 }
             }
         }
     }
 
-    /// 校验项目禁止引入或调用运行时动态库加载（`libloading`、`dlopen`、`LoadLibrary`）。
+    /// 校验项目禁止引入或调用运行时动态库加载（`libloading`、`dlopen`、`LoadLibrary`）以及运行时目录扫描。
     ///
-    /// 所有设备插件必须通过 `PLUGINS` 在编译期静态注册，不走运行时动态加载。
+    /// 所有设备插件必须通过 `PLUGINS` 在编译期静态注册，不走运行时动态加载或扫描用户目录。
     #[test]
     fn no_runtime_plugin_loading() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -360,14 +379,70 @@ mod tests {
             !cargo_toml.contains("libloading") && !cargo_toml.contains("dlopen"),
             "禁止运行时动态加载插件库"
         );
+        let src_dir = root.join("src");
+        let devices_dir = src_dir.join("devices");
         let mut all_rs = Vec::new();
-        collect_rs_files(&root.join("src"), &mut all_rs);
+        collect_rs_files(&src_dir, &mut all_rs);
         for path in &all_rs {
             let src = fs::read_to_string(path).unwrap();
             let code = strip_comments_strings_and_tests(&src);
             assert!(
                 !code.contains("libloading") && !code.contains("LoadLibrary"),
                 "禁止运行时动态加载插件: {}",
+                path.display()
+            );
+            let is_device_code = path == &src_dir.join("devices.rs") || path.starts_with(&devices_dir);
+            if is_device_code {
+                assert!(
+                    !code.contains("read_dir"),
+                    "设备插件注册与实现代码禁止运行时扫描目录: {}",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    /// 校验 `hidapi` 只能出现在 `native/src/devices/*.rs` 中，壳层模块禁止直接打开 HID 设备。
+    #[test]
+    fn hidapi_is_confined_to_device_plugins() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src_dir = root.join("src");
+        let devices_dir = src_dir.join("devices");
+        let mut all_rs = Vec::new();
+        collect_rs_files(&src_dir, &mut all_rs);
+        for path in &all_rs {
+            if path.starts_with(&devices_dir) {
+                continue;
+            }
+            let src = fs::read_to_string(path).unwrap();
+            let code = strip_comments_strings_and_tests(&src);
+            assert!(
+                !code.contains("hidapi"),
+                "hidapi 只能在 native/src/devices/*.rs 中使用，壳层禁止直接读写 HID: {}",
+                path.display()
+            );
+        }
+    }
+
+    /// 校验生产代码中只有 `hub.rs` 能调用 `devices::read_battery`，确保托盘与首页共用同一套缓存与并发合并。
+    #[test]
+    fn read_battery_only_called_through_hub() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src_dir = root.join("src");
+        let hub_rs = src_dir.join("hub.rs");
+        let devices_rs = src_dir.join("devices.rs");
+        let devices_dir = src_dir.join("devices");
+        let mut all_rs = Vec::new();
+        collect_rs_files(&src_dir, &mut all_rs);
+        for path in &all_rs {
+            if path == &hub_rs || path == &devices_rs || path.starts_with(&devices_dir) {
+                continue;
+            }
+            let src = fs::read_to_string(path).unwrap();
+            let code = strip_comments_strings_and_tests(&src);
+            assert!(
+                !code.contains("devices::read_battery") && !code.contains("read_battery("),
+                "除 hub.rs 外禁止直接调用 devices::read_battery，避免绕过 hub 缓存与并发合并: {}",
                 path.display()
             );
         }

@@ -2,7 +2,7 @@
 //!
 //! - 设备插件（`devices`）、电量采样（`hub`）、设置（`settings`）、托盘图标（`tray_icon`）、
 //!   开机自启（`autostart`）都在这里；TSX 屏幕只持有视图，经 `Mouse` 模块读快照、发请求。
-//! - 只允许 HID 中断读；勿用 GetInputReport，会卡死鼠标。
+//! - 设备 HID 通道由 `plugin_sdk::HidChannel` 显式声明；全局禁止 `get_input_report`。
 //! - 采样在后台线程里跑，结果写进 `hub::board` 并把 `hub::version` 加一；
 //!   TSX 轮询版本号，变了才取快照、重设托盘。
 

@@ -75,9 +75,8 @@ fn read_vt9_battery() -> Result<BatteryInfo, String> {
 
     let mut open_errors = Vec::new();
     for (pid, iface, path) in vendor_paths {
-        let c_path = match std::ffi::CString::new(path) {
-            Ok(p) => p,
-            Err(_) => continue,
+        let Ok(c_path) = std::ffi::CString::new(path) else {
+            continue;
         };
         let device = match api.open_path(c_path.as_c_str()) {
             Ok(d) => d,

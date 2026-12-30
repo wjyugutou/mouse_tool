@@ -83,7 +83,7 @@ pub struct DevicePlugin {
     /// `include_str!` 进来的 manifest（`native/manifests/<id>.json`），设备元数据只写这一处。
     pub manifest_json: &'static str,
     /// 显式声明的 HID 通信通道（供编译期契约与测试检查）。
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "channel 当前由编译期契约测试检查"))]
     pub channel: HidChannel,
     /// 读取电量。默认只做中断读，禁止 `get_input_report`。
     pub read_battery: fn() -> Result<BatteryInfo, String>,
@@ -95,6 +95,10 @@ impl DevicePlugin {
     }
 }
 
+#[expect(
+    clippy::panic,
+    reason = "manifest 通过 include_str! 在编译期嵌入并由单测覆盖，解析失败属构建期缺陷"
+)]
 pub fn parse_manifest(manifest_json: &str) -> DeviceMeta {
     serde_json::from_str(manifest_json)
         .unwrap_or_else(|err| panic!("设备插件 manifest 无法解析: {err}\n{manifest_json}"))

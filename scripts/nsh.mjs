@@ -8,15 +8,13 @@
  * 官方脚本没有「不改用户 PATH」的选项：Windows 上装完会把用户 PATH 恢复成安装前的值。
  */
 import { spawnSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const isWin = process.platform === 'win32'
-const installDir = join(root, '.tools', 'nsh')
-const exe = join(installDir, 'bin', isWin ? 'nsh.exe' : 'nsh')
 
 const wanted = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).nshVersion
 if (!/^v\d+\.\d+\.\d+$/.test(wanted ?? '')) {
@@ -24,17 +22,49 @@ if (!/^v\d+\.\d+\.\d+$/.test(wanted ?? '')) {
   process.exit(1)
 }
 
+/** `nsh 0.6.1 (2f51d86)` → `v0.6.1`；没装或跑不起来返回 null。 */
+function installedVersionAt(binPath) {
+  if (!existsSync(binPath)) return null
+  const r = spawnSync(binPath, ['--version'], { encoding: 'utf8' })
+  const m = (r.stdout || '').match(/(\d+\.\d+\.\d+)/)
+  return r.status === 0 && m ? `v${m[1]}` : null
+}
+
+/** 解析 nsh 安装目录：优先使用仓库内 `.tools/nsh`，在 git worktree 中若主仓库版本匹配则只读复用。 */
+function resolveInstallDir() {
+  if (process.env.NSH_INSTALL_DIR) return process.env.NSH_INSTALL_DIR
+  const localDir = join(root, '.tools', 'nsh')
+  const localExe = join(localDir, 'bin', isWin ? 'nsh.exe' : 'nsh')
+  if (existsSync(localExe)) return localDir
+
+  const dotGit = join(root, '.git')
+  if (existsSync(dotGit) && statSync(dotGit).isFile()) {
+    const m = readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m)
+    if (m) {
+      const gitDir = resolve(root, m[1].trim())
+      const commondirFile = join(gitDir, 'commondir')
+      const commonGitDir = existsSync(commondirFile)
+        ? resolve(gitDir, readFileSync(commondirFile, 'utf8').trim())
+        : gitDir
+      const mainRoot = dirname(commonGitDir)
+      const sharedDir = join(mainRoot, '.tools', 'nsh')
+      const sharedExe = join(sharedDir, 'bin', isWin ? 'nsh.exe' : 'nsh')
+      if (installedVersionAt(sharedExe) === wanted) return sharedDir
+    }
+  }
+  return localDir
+}
+
+const installDir = resolveInstallDir()
+const exe = join(installDir, 'bin', isWin ? 'nsh.exe' : 'nsh')
+
 // 官方安装脚本直接取 GitHub Release 上的资产，跳过 nsh.dev 那一跳。
 const releaseBase = `https://github.com/longbridge/nsh/releases/download/${wanted}`
 // 安装（下载 + 解压）的总时限；网络卡住时到点失败，而不是一直等。
 const installTimeoutMs = Number(process.env.NSH_INSTALL_TIMEOUT_MS) || 120_000
 
-/** `nsh 0.6.1 (2f51d86)` → `v0.6.1`；没装或跑不起来返回 null。 */
 function installedVersion() {
-  if (!existsSync(exe)) return null
-  const r = spawnSync(exe, ['--version'], { encoding: 'utf8' })
-  const m = (r.stdout || '').match(/(\d+\.\d+\.\d+)/)
-  return r.status === 0 && m ? `v${m[1]}` : null
+  return installedVersionAt(exe)
 }
 
 function install() {

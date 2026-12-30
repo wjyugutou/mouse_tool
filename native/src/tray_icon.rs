@@ -13,12 +13,16 @@ pub(crate) const ICON_SIZE: u32 = 32;
 pub(crate) fn png_data_uri(rgba: &[u8]) -> String {
     use base64::Engine as _;
     let mut out = Vec::new();
-    {
+    let encoded = (|| -> Result<(), png::EncodingError> {
         let mut encoder = png::Encoder::new(&mut out, ICON_SIZE, ICON_SIZE);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().expect("png header");
-        writer.write_image_data(rgba).expect("png data");
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(rgba)?;
+        Ok(())
+    })();
+    if encoded.is_err() {
+        return String::new();
     }
     format!(
         "data:image/png;base64,{}",
@@ -56,15 +60,12 @@ impl SelectedByCategory {
     }
 }
 
-fn put_px(buf: &mut [u8], size: u32, x: i32, y: i32, r: u8, g: u8, b: u8, a: u8) {
+fn put_px(buf: &mut [u8], size: u32, x: i32, y: i32, rgba: [u8; 4]) {
     if x < 0 || y < 0 || x >= size as i32 || y >= size as i32 {
         return;
     }
     let i = ((y as u32 * size + x as u32) * 4) as usize;
-    buf[i] = r;
-    buf[i + 1] = g;
-    buf[i + 2] = b;
-    buf[i + 3] = a;
+    buf[i..i + 4].copy_from_slice(&rgba);
 }
 
 /// 托盘图标上一格电量：外层 `None` = 该分类未选设备；内层 `None` = 已选但尚无百分比。
@@ -175,28 +176,29 @@ fn draw_vertical_battery(buf: &mut [u8], size: u32, ox: i32, slot: TraySlotLevel
     // 正极帽
     let tip_x0 = ox + w / 4;
     let tip_x1 = ox + w - w / 4;
+    let frame = [frame_r, frame_g, frame_b, 255];
     for y in 1..4 {
         for x in tip_x0..tip_x1 {
-            put_px(buf, size, x, y, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, x, y, frame);
         }
     }
     // 外框双线顶/底
     for y in 4..6 {
         for x in ox..(ox + w) {
-            put_px(buf, size, x, y, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, x, y, frame);
         }
     }
     for y in 29..31 {
         for x in ox..(ox + w) {
-            put_px(buf, size, x, y, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, x, y, frame);
         }
     }
     // 外框双线左右
     for y in 4..31 {
-        put_px(buf, size, ox, y, frame_r, frame_g, frame_b, 255);
-        put_px(buf, size, ox + 1, y, frame_r, frame_g, frame_b, 255);
-        put_px(buf, size, ox + w - 2, y, frame_r, frame_g, frame_b, 255);
-        put_px(buf, size, ox + w - 1, y, frame_r, frame_g, frame_b, 255);
+        put_px(buf, size, ox, y, frame);
+        put_px(buf, size, ox + 1, y, frame);
+        put_px(buf, size, ox + w - 2, y, frame);
+        put_px(buf, size, ox + w - 1, y, frame);
     }
 
     let inner_x0 = ox + 2;
@@ -206,18 +208,18 @@ fn draw_vertical_battery(buf: &mut [u8], size: u32, ox: i32, slot: TraySlotLevel
         Some(None) => {
             for y in 14..18 {
                 for x in inner_x0..inner_x1 {
-                    put_px(buf, size, x, y, 110, 110, 120, 255);
+                    put_px(buf, size, x, y, [110, 110, 120, 255]);
                 }
             }
         }
         Some(Some(p)) => {
             let (fr, fg, fb) = battery_fill_rgb(Some(p));
             let inner_h = 23;
-            let filled = (inner_h * p as i32 / 100).clamp(0, inner_h);
+            let filled = (inner_h * i32::from(p) / 100).clamp(0, inner_h);
             for dy in 0..filled {
                 let y = 28 - dy;
                 for x in inner_x0..inner_x1 {
-                    put_px(buf, size, x, y, fr, fg, fb, 255);
+                    put_px(buf, size, x, y, [fr, fg, fb, 255]);
                 }
             }
         }
@@ -249,22 +251,23 @@ fn draw_horizontal_battery(
     let tip_x0 = x + body_w;
     let tip_y0 = y + h / 4;
     let tip_y1 = y + h - h / 4;
+    let frame = [frame_r, frame_g, frame_b, 255];
     for py in tip_y0..tip_y1 {
         for px in tip_x0..(x + w) {
-            put_px(buf, size, px, py, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, px, py, frame);
         }
     }
 
     for t in 0..thick {
         for px in x..(x + body_w) {
-            put_px(buf, size, px, y + t, frame_r, frame_g, frame_b, 255);
-            put_px(buf, size, px, y + h - 1 - t, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, px, y + t, frame);
+            put_px(buf, size, px, y + h - 1 - t, frame);
         }
     }
     for t in 0..thick {
         for py in y..(y + h) {
-            put_px(buf, size, x + t, py, frame_r, frame_g, frame_b, 255);
-            put_px(buf, size, x + body_w - 1 - t, py, frame_r, frame_g, frame_b, 255);
+            put_px(buf, size, x + t, py, frame);
+            put_px(buf, size, x + body_w - 1 - t, py, frame);
         }
     }
 
@@ -280,17 +283,17 @@ fn draw_horizontal_battery(
             let cx = inner_x0 + inner_w / 2;
             for py in inner_y0..inner_y1 {
                 for px in (cx - 1)..(cx + 2) {
-                    put_px(buf, size, px, py, 110, 110, 120, 255);
+                    put_px(buf, size, px, py, [110, 110, 120, 255]);
                 }
             }
         }
         Some(Some(p)) => {
             let (fr, fg, fb) = battery_fill_rgb(Some(p));
-            let filled = (inner_w * p as i32 / 100).clamp(0, inner_w);
+            let filled = (inner_w * i32::from(p) / 100).clamp(0, inner_w);
             for dx in 0..filled {
                 let px = inner_x0 + dx;
                 for py in inner_y0..inner_y1 {
-                    put_px(buf, size, px, py, fr, fg, fb, 255);
+                    put_px(buf, size, px, py, [fr, fg, fb, 255]);
                 }
             }
         }
@@ -368,8 +371,8 @@ fn battery_status(info: Option<&BatteryInfo>) -> String {
 ///
 /// 「充电无百分比」和「型号不支持」都**不能画成 0% 电量**——前者是厂商不给数，
 /// 后者是这只设备根本不归本插件管，画 0% 都会让用户以为没电了。
+#[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 enum IconMode {
     /// 有百分比（或完全没采样到）。
     Level(Option<u8>),
@@ -379,7 +382,7 @@ enum IconMode {
     Unsupported,
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn icon_mode(info: Option<&BatteryInfo>) -> IconMode {
     match info {
         Some(info) if info.unsupported => IconMode::Unsupported,
